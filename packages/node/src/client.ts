@@ -50,6 +50,9 @@ function trimTrailingSlashes(url: string): string {
   return url.slice(0, end);
 }
 
+const PLANS_PER_PAGE = 100;
+const MAX_PLAN_PAGES = 100;
+
 export class Nozle {
   readonly apiKey: string;
   readonly baseUrl: string;
@@ -117,12 +120,21 @@ export class Nozle {
   }
 
   async plans(): Promise<Plan[]> {
-    const res = await request(this.policy, `${this.baseUrl}/api/v1/plans`, {
-      headers: { Authorization: `Bearer ${this.apiKey}` },
-    });
-    if (!res.ok) throw await apiError(`plans`, res);
-    const data = await res.json();
-    return data.plans ?? [];
+    const plans: Plan[] = [];
+    let page = 1;
+    for (let i = 0; i < MAX_PLAN_PAGES; i++) {
+      const res = await request(this.policy, `${this.baseUrl}/api/v1/plans?page=${page}&per_page=${PLANS_PER_PAGE}`, {
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+      });
+      if (!res.ok) throw await apiError(`plans`, res);
+      const data = await res.json();
+      plans.push(...(data.plans ?? []));
+      const next = data.meta?.next_page;
+      // A next_page that does not advance would loop forever.
+      if (typeof next !== "number" || next <= page) return plans;
+      page = next;
+    }
+    throw new Error(`plans: more than ${MAX_PLAN_PAGES} pages`);
   }
 
   async checkout(

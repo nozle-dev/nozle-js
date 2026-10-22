@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Node: `plans()` follows `meta.next_page` and returns every plan (it sends `page` and `per_page=100`). Before, an organization with more than 100 plans lost the rest. It throws after 100 pages.
+- React: `usePlans()` and the components that load the catalog read every page of plans. `PlanCard`, `PlanComparison` and `CurrentPlan` show a plan price in minor units of its currency (JPY 1000 is `¥1,000`, KWD 3 decimals), as `PricingTable` already did. Before, they divided by 100.
+
 ## Node.js 0.14.0 — 2026-10-22
 
 ### Added

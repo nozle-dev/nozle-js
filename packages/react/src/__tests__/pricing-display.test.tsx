@@ -635,7 +635,7 @@ describe("PricingTable with plan families", () => {
       </BillingProvider>,
     );
     await screen.findByRole("heading", { name: "Pro" });
-    expect(fetchMock.mock.calls[0][0]).toBe("https://api.nozle.app/engine/api/v1/plans");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.nozle.app/engine/api/v1/plans?page=1&per_page=100");
     expect(cardKeys()).toEqual(["starter", "pro", "team"]);
     expect(within(card("pro")).getByText("Active projects")).toBeTruthy();
   });

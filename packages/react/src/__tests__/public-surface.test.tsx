@@ -245,7 +245,7 @@ describe("public catalog hook", () => {
     expect(result.current.plans.families).toBeNull();
     expect(result.current.client.publishableKey).toBe("pk_contract");
     expect(fetchMock.mock.calls[0][0]).toBe(
-      "https://api.nozle.app/engine/api/v1/plans",
+      "https://api.nozle.app/engine/api/v1/plans?page=1&per_page=100",
     );
   });
   it("returns the catalog families next to the plans", async () => {

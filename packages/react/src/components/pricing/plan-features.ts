@@ -1,3 +1,5 @@
+import { formatMinorAmount } from "../billing/amounts.js";
+
 export interface CatalogPrivilege {
   code: string;
   name: string;
@@ -164,19 +166,9 @@ export function intervalLabel(interval: string): string {
   return INTERVAL_LABELS[interval] ?? interval;
 }
 
-/** A plan's base price in its own currency, for example `$14.99` or `₹999`. */
+/** A plan's base price in its own currency, for example `$14.99`, `₹999` or `¥1,000`. */
 export function formatPlanPrice(amountCents: number, currency: string): string {
-  const amount = amountCents / 100;
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount}`;
-  }
+  return formatMinorAmount(amountCents, currency, "en-US", { trimZeroFraction: true });
 }
 
 export interface ComparisonPlan extends PlanFeatureSource {
