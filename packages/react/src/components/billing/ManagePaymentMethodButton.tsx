@@ -7,7 +7,7 @@ import { useManagePaymentMethod } from "../../hooks/use-manage-payment-method.js
 
 export interface ManagePaymentMethodButtonProps {
   returnUrl?: string;
-  /** Called when the request fails, for example `razorpay_pays_by_link` for a Razorpay customer. */
+  /** Called when the request fails, for example `razorpay_pays_by_link` for a Razorpay customer without auto-pay. */
   onError?: (error: Error) => void;
   label?: string;
   className?: string;

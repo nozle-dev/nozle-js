@@ -58,9 +58,6 @@ export interface RazorpayCheckoutResult {
   plan_upgrade_intent_id?: string;
   external_entity_id?: string;
   external_subscription_id?: string;
-  customer_id?: string;
-  recurring?: boolean;
-  mandate_max_amount_cents?: number;
 }
 
 /**
@@ -79,7 +76,10 @@ export interface ProcessingCheckoutResult {
   plan_upgrade_intent_id?: string;
 }
 
-/** A Razorpay payment link. The customer is redirected to `payment_url`. */
+/**
+ * A page the customer is redirected to (`payment_url`): a Razorpay payment link, or Nozle's auto-pay
+ * setup page when the checkout saves a payment method.
+ */
 export interface HostedCheckoutResult {
   type: "hosted";
   payment_url: string;
@@ -164,11 +164,15 @@ export type CreateCheckout = (
   input: CreateCheckoutInput,
 ) => Promise<CheckoutResult>;
 
-/** What your backend returns from `nozle.managePaymentMethod()`. Stripe only; Razorpay customers pay each invoice by payment link. */
+/**
+ * What your backend returns from `nozle.managePaymentMethod()`: the Stripe billing page, or for Razorpay
+ * with auto-pay enabled Nozle's auto-pay setup page. Without auto-pay a Razorpay customer pays each
+ * invoice by payment link and the call fails with `razorpay_pays_by_link`.
+ */
 export interface ManagePaymentMethodResult {
   url: string;
   expires_at: string | null;
-  provider: "stripe";
+  provider: "stripe" | "razorpay";
 }
 
 export type CreateManagePaymentMethod = (input: {

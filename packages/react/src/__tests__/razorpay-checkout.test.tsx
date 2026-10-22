@@ -11,6 +11,9 @@ import type {
   RazorpayVerification,
 } from '../provider.js';
 
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('../components/billing/checkout-navigation.js', () => ({ navigateToCheckout: navigate }));
+
 const checkout: RazorpayCheckoutResult = {
   type: 'razorpay',
   checkout_id: 'checkout-1',
@@ -47,6 +50,7 @@ function install() {
   } as typeof window.Razorpay;
 }
 afterEach(() => {
+  navigate.mockReset();
   delete window.Razorpay;
   vi.useRealTimers();
   document.querySelector('#razorpay-js')?.remove();
@@ -249,15 +253,15 @@ describe('Razorpay checkout confirmation', () => {
     expect(loaded).toHaveBeenCalledOnce();
   });
 
-  it('passes the mandate customer and recurring flag to the modal only for a mandate checkout', async () => {
+  it('opens a plain order modal even when a stale response still carries mandate fields', async () => {
     install();
-    const mandate: RazorpayCheckoutResult = {
+    // Auto-pay is set up on Nozle's hosted page now; the modal never registers a mandate.
+    const stale = {
       ...checkout,
       customer_id: 'cust_razorpay',
       recurring: true,
       mandate_max_amount_cents: 500000,
-      expires_at: '2026-10-14T09:30:00.000Z',
-    };
+    } as RazorpayCheckoutResult;
     let seen: Record<string, unknown> = {};
     window.Razorpay = class {
       constructor(value: Record<string, unknown>) {
@@ -267,7 +271,7 @@ describe('Razorpay checkout confirmation', () => {
       close() {}
       on() {}
     } as unknown as typeof window.Razorpay;
-    void handleCheckoutResult(mandate, { verifyCheckout: vi.fn() });
+    void handleCheckoutResult(stale, { verifyCheckout: vi.fn() });
     await Promise.resolve();
     await Promise.resolve();
     expect(seen).toMatchObject({
@@ -275,14 +279,20 @@ describe('Razorpay checkout confirmation', () => {
       order_id: 'order_stored',
       amount: 10000,
       currency: 'INR',
-      customer_id: 'cust_razorpay',
-      recurring: '1',
     });
-    void handleCheckoutResult(checkout, { verifyCheckout: vi.fn() });
-    await Promise.resolve();
-    await Promise.resolve();
     expect(seen).not.toHaveProperty('recurring');
     expect(seen).not.toHaveProperty('customer_id');
+  });
+
+  it('redirects to the auto-pay setup page of a checkout that saves a payment method', async () => {
+    window.Razorpay = vi.fn() as unknown as typeof window.Razorpay;
+    const setup = 'https://api.nozle.app/core/payment_methods/setup?token=signed';
+    await handleCheckoutResult(
+      { type: 'hosted', payment_url: setup, checkout_id: 'checkout-1' },
+      { verifyCheckout: vi.fn() },
+    );
+    expect(navigate).toHaveBeenCalledWith(setup);
+    expect(window.Razorpay).not.toHaveBeenCalled();
   });
 
   it('rejects with a retry message when the modal reports payment.failed', async () => {

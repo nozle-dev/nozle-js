@@ -4,8 +4,9 @@ import { useBillingContext } from '../provider.js';
 
 export interface UseManagePaymentMethodResult {
   /**
-   * Redirects to the Stripe billing page. For a Razorpay customer your backend's call fails with
-   * `razorpay_pays_by_link` (they pay each invoice by payment link); that error is set and rethrown.
+   * Redirects to the page your backend's `managePaymentMethod()` returns: the Stripe billing page, or
+   * Nozle's auto-pay setup page for Razorpay with auto-pay enabled. Without auto-pay a Razorpay
+   * customer's call fails with `razorpay_pays_by_link`; that error is set and rethrown.
    */
   managePaymentMethod: (returnUrl?: string) => Promise<void>;
   isLoading: boolean;

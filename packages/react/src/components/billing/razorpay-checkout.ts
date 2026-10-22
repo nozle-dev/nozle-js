@@ -21,8 +21,6 @@ interface RazorpayOptions {
   order_id: string;
   amount: number;
   currency: string;
-  customer_id?: string;
-  recurring?: '1';
   handler: (response: RazorpayVerification) => void;
   modal: { ondismiss: () => void };
 }
@@ -139,10 +137,6 @@ export async function openRazorpayCheckout(
       order_id: result.order_id,
       amount: result.amount_cents,
       currency: result.currency,
-      ...(result.recurring && {
-        customer_id: result.customer_id,
-        recurring: '1' as const,
-      }),
       handler: (response) => {
         if (finishing) return;
         finishing = true;

@@ -40,6 +40,13 @@ describe('useManagePaymentMethod', () => {
     expect(navigate).toHaveBeenCalledWith('https://billing.stripe.com/x');
   });
 
+  it('redirects a Razorpay customer with auto-pay to the setup page', async () => {
+    const setupUrl = 'https://api.nozle.app/core/payment_methods/setup?token=signed';
+    const { result } = setup({ url: setupUrl, expires_at: '2026-10-23T00:00:00Z', provider: 'razorpay' });
+    await act(async () => result.current.managePaymentMethod('https://app.example/back'));
+    expect(navigate).toHaveBeenCalledWith(setupUrl);
+  });
+
   it('surfaces the razorpay_pays_by_link error without opening anything', async () => {
     const createManagePaymentMethod = vi.fn().mockRejectedValue(new Error('razorpay_pays_by_link'));
     const wrapper = ({ children }: { children: React.ReactNode }) => (
