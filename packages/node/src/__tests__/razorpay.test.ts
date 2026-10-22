@@ -217,6 +217,77 @@ describe("checkout results and errors", () => {
   );
 });
 
+describe("auto-pay", () => {
+  const setupPage = {
+    type: "hosted",
+    payment_url: "https://api.nozle.app/core/payment_methods/setup?token=signed",
+    checkout_id: "checkout-1",
+    amount_cents: 1000,
+    currency: "INR",
+  };
+  it("sends save_payment_method and payment_methods only when given and returns the setup page", async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => setupPage });
+    vi.stubGlobal("fetch", fetch);
+    const client = new Nozle({ apiKey: "sk_test", baseUrl: "https://engine.example" });
+    const result = await client.checkout("customer", "pro", "https://app.example/back", {
+      savePaymentMethod: true,
+      paymentMethods: ["upi", "bank_debit"],
+    });
+    expect(result).toEqual(setupPage);
+    if (result.type !== "hosted") throw new Error("expected a hosted result");
+    expect(result.payment_url).toContain("/payment_methods/setup");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      customer_id: "customer",
+      plan_code: "pro",
+      return_url: "https://app.example/back",
+      save_payment_method: true,
+      payment_methods: ["upi", "bank_debit"],
+    });
+    await client.checkoutInvoice("invoice-1", { savePaymentMethod: false });
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ invoice_id: "invoice-1", save_payment_method: false });
+    await client.checkout("customer", "pro");
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ customer_id: "customer", plan_code: "pro" });
+  });
+
+  it("asks for the setup page with payment_methods when managing a Razorpay payment method", async () => {
+    const page = { url: "https://api.nozle.app/core/payment_methods/setup?token=s", expires_at: "2026-10-23T00:00:00Z", provider: "razorpay" };
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ manage_payment_method: page }) });
+    vi.stubGlobal("fetch", fetch);
+    const client = new Nozle({ apiKey: "sk_test", baseUrl: "https://engine.example" });
+    expect(await client.managePaymentMethod("cust", undefined, { paymentMethods: ["card"] })).toEqual(page);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ payment_methods: ["card"] });
+  });
+
+  it("raises auto_pay_not_enabled when the connection has no auto-pay", async () => {
+    const body = { status: 422, error: "Unprocessable Entity", code: "validation_errors", error_details: { base: ["razorpay_pays_by_link"], auto_pay: ["auto_pay_not_enabled"] } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 422, statusText: "Unprocessable Entity", headers: new Headers(), json: async () => body,
+    }));
+    const error = (await new Nozle({ apiKey: "sk_test" }).managePaymentMethod("c").catch((e: unknown) => e)) as NozleApiError;
+    expect(error.hasCode("auto_pay_not_enabled")).toBe(true);
+  });
+
+  it("lists payment methods through the Engine customer route", async () => {
+    const method = {
+      nozle_id: "pm-1", is_default: true, type: "bank_debit", status: "pending", max_amount_cents: 500000,
+      expires_at: "2036-10-22T00:00:00Z", external_customer_id: "cust/1", payment_provider_code: "rzp",
+      payment_provider_name: "Razorpay", payment_provider_type: "razorpay", provider_method_id: "token_1",
+      created_at: "2026-10-22T00:00:00Z",
+    };
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ payment_methods: [method], meta: {} }) });
+    vi.stubGlobal("fetch", fetch);
+    const client = new Nozle({ apiKey: "sk_test", baseUrl: "https://engine.example/" });
+    expect(await client.listPaymentMethods("cust/1")).toEqual([method]);
+    expect(fetch.mock.calls[0][0]).toBe("https://engine.example/api/v1/customers/cust%2F1/payment-methods");
+    expect(fetch.mock.calls[0][1].method ?? "GET").toBe("GET");
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer sk_test");
+    fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    expect(await client.listPaymentMethods("cust")).toEqual([]);
+    await expect(new Nozle({ apiKey: "pk_browser" }).listPaymentMethods("c")).rejects.toThrow("secret key");
+    await expect(client.listPaymentMethods(" ")).rejects.toThrow("customerId");
+  });
+});
+
 describe("managePaymentMethod", () => {
   const stripe = { url: "https://billing.stripe.com/x", expires_at: null, provider: "stripe" };
   it("posts to the customer route and unwraps the result", async () => {

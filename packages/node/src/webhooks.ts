@@ -1,6 +1,7 @@
 import { createHmac, createPublicKey, timingSafeEqual, verify as verifySignature, type KeyObject } from "node:crypto";
 import { apiError } from "./errors";
 import { request, type RequestPolicy } from "./http";
+import type { PaymentMethod } from "./types";
 
 /** A verified webhook from Nozle. */
 export interface NozleWebhookEvent<T = Record<string, unknown>> {
@@ -16,6 +17,15 @@ export interface NozleWebhookEvent<T = Record<string, unknown>> {
   /** The whole parsed body. */
   payload: Record<string, unknown>;
 }
+
+/**
+ * A saved payment method changed: `payment_method.created`, `payment_method.updated` (a status change,
+ * for example a bank debit mandate confirmed days later) or `payment_method.deleted`.
+ */
+export type PaymentMethodWebhookEvent = NozleWebhookEvent<PaymentMethod> & {
+  type: "payment_method.created" | "payment_method.updated" | "payment_method.deleted";
+  objectType: "payment_method";
+};
 
 export type WebhookVerificationCode =
   | "missing_signature"

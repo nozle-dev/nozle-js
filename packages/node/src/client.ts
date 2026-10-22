@@ -25,6 +25,9 @@ import type {
   CheckoutResult,
   CheckoutOptions,
   ManagePaymentMethodResult,
+  ManagePaymentMethodOptions,
+  AutoPayMethod,
+  PaymentMethod,
   CheckoutStatus,
   SubscriptionCheckoutScope,
   SubscriptionOptions,
@@ -43,6 +46,14 @@ import type {
   CheckAndDeductParams,
   CheckAndDeductResult,
 } from "./types";
+
+// Auto-pay options are sent only when given, so the payment connection's defaults apply otherwise.
+function autoPayBody(options: { savePaymentMethod?: boolean; paymentMethods?: AutoPayMethod[] }) {
+  return {
+    ...(options.savePaymentMethod !== undefined && { save_payment_method: options.savePaymentMethod }),
+    ...(options.paymentMethods !== undefined && { payment_methods: options.paymentMethods }),
+  };
+}
 
 function trimTrailingSlashes(url: string): string {
   let end = url.length;
@@ -148,6 +159,7 @@ export class Nozle {
         ...(options.registerMandate !== undefined && {
           register_mandate: options.registerMandate,
         }),
+        ...autoPayBody(options),
         ...(options.externalEntityId && {
           external_entity_id: options.externalEntityId,
         }),
@@ -173,6 +185,7 @@ export class Nozle {
         ...(options.registerMandate !== undefined && {
           register_mandate: options.registerMandate,
         }),
+        ...autoPayBody(options),
       },
       options.idempotencyKey,
     );
@@ -183,7 +196,7 @@ export class Nozle {
   async managePaymentMethod(
     customerId: string,
     returnUrl?: string,
-    options: Pick<CheckoutOptions, "idempotencyKey"> = {},
+    options: ManagePaymentMethodOptions = {},
   ): Promise<ManagePaymentMethodResult> {
     if (!this.apiKey.startsWith("sk_"))
       throw new Error("managePaymentMethod requires a secret key");
@@ -192,6 +205,7 @@ export class Nozle {
     const { idempotencyKey } = options;
     if (idempotencyKey !== undefined && (!idempotencyKey.trim() || idempotencyKey.length > 255))
       throw new Error("managePaymentMethod requires a valid idempotencyKey");
+    const body = { ...(returnUrl && { return_url: returnUrl }), ...autoPayBody(options) };
     const res = await request(
       this.policy,
       `${this.baseUrl}/api/v1/customers/${encodeURIComponent(customerId)}/payment-method/manage`,
@@ -202,11 +216,27 @@ export class Nozle {
           "Content-Type": "application/json",
           ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
         },
-        ...(returnUrl && { body: JSON.stringify({ return_url: returnUrl }) }),
+        ...(Object.keys(body).length > 0 && { body: JSON.stringify(body) }),
       },
     );
     if (!res.ok) throw await apiError("managePaymentMethod", res);
     return (await res.json()).manage_payment_method;
+  }
+
+  /** The customer's saved payment methods: type, status and mandate terms, never card or bank details. */
+  async listPaymentMethods(customerId: string): Promise<PaymentMethod[]> {
+    if (!this.apiKey.startsWith("sk_"))
+      throw new Error("listPaymentMethods requires a secret key");
+    if (!customerId.trim())
+      throw new Error("listPaymentMethods requires customerId");
+    // shortcut: first page only (Core returns up to 100), add paging if a customer ever holds more.
+    const res = await request(
+      this.policy,
+      `${this.baseUrl}/api/v1/customers/${encodeURIComponent(customerId)}/payment-methods`,
+      { headers: { Authorization: `Bearer ${this.apiKey}` } },
+    );
+    if (!res.ok) throw await apiError("listPaymentMethods", res);
+    return (await res.json()).payment_methods ?? [];
   }
 
   async verifyCheckout(

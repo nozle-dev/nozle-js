@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Node.js: auto-pay. `checkout()` and `checkoutInvoice()` take `savePaymentMethod` (the provider-neutral name of `registerMandate`) and `paymentMethods` (`"upi" | "card" | "bank_debit"`); each is sent only when given. With Razorpay the result is `type: "hosted"` with `payment_url`, Nozle's setup page where the customer chooses a method, and `checkout_id`. `managePaymentMethod(customerId, returnUrl, { paymentMethods })` returns that page (`provider: "razorpay"`) for a Razorpay customer whose connection has auto-pay; without auto-pay it still throws 422 `razorpay_pays_by_link`, now also with `auto_pay_not_enabled`. New `listPaymentMethods(customerId)` returns the customer's saved payment methods (`type`, `status`, `max_amount_cents`, `expires_at`, provider references; never card or bank details). New types `AutoPayMethod`, `ManagePaymentMethodOptions`, `PaymentMethod`, `PaymentMethodStatus` and `PaymentMethodWebhookEvent` (`payment_method.created`, `payment_method.updated`, `payment_method.deleted`). Needs the Engine with `GET /api/v1/customers/{id}/payment-methods` and the auto-pay forwarding.
+
+### Changed
+
+- React: the Razorpay modal no longer registers a UPI AutoPay mandate (`customer_id` and `recurring: "1"`); auto-pay is set up on Nozle's hosted page, which `CheckoutButton` and `ManagePaymentMethodButton` already redirect to. One-time Razorpay order checkout is unchanged. `RazorpayCheckoutResult` in React drops `customer_id`, `recurring` and `mandate_max_amount_cents`; in Node.js they are deprecated. `ManagePaymentMethodResult.provider` is `"stripe" | "razorpay"`.
+
 ## Node.js 0.14.0 — 2026-10-22
 
 ### Added

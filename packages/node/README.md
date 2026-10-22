@@ -418,15 +418,12 @@ Idempotency keys have two Stripe edge cases today. A new-subscription checkout r
 // amount_cents (paise), currency: "INR", expires_at, invoice_id | plan_upgrade_intent_id }.
 const checkout = await nozle.checkout("cust_123", "pro_monthly", returnUrl, {
   idempotencyKey: "checkout-cust_123-pro_monthly-v1",
-  // registerMandate: true, // UPI AutoPay; the result then also has customer_id,
-  //                       // recurring and mandate_max_amount_cents
 });
 if (checkout.type !== "razorpay") throw new Error("not a Razorpay checkout");
 
 // Browser (after loading https://checkout.razorpay.com/v1/checkout.js):
 //   new window.Razorpay({ key: checkout.key_id, order_id: checkout.order_id,
 //     amount: checkout.amount_cents, currency: checkout.currency, handler }).open()
-// For a mandate also pass customer_id: checkout.customer_id and recurring: "1".
 
 // Backend: verify what the handler returned (`body` is the JSON your browser posted),
 // then poll until both statuses succeed.
@@ -457,6 +454,27 @@ try {
   throw error;
 }
 ```
+
+### Auto-pay (save a payment method)
+
+Pass `savePaymentMethod: true` to `checkout()` or `checkoutInvoice()` to pay the first invoice and save the payment method for later invoices. With Razorpay the result is `{ type: "hosted", payment_url, checkout_id }`: redirect the customer to `payment_url`, a Nozle page where they choose UPI, card or bank debit. `paymentMethods` narrows the choice (default: the methods enabled on the payment connection). The provider page does not always send the customer back, so follow `checkoutStatus(checkout_id)` or the webhooks. A bank debit mandate can take a few working days to confirm; the subscription becomes active when its first invoice is paid.
+
+```ts
+const result = await nozle.checkout("cust_123", "pro_monthly", returnUrl, {
+  savePaymentMethod: true,
+  paymentMethods: ["upi", "card"], // optional
+});
+if (result.type === "hosted") redirect(result.payment_url);
+
+// Later: let the customer change it. Stripe answers its billing page, Razorpay Nozle's setup page.
+const { url } = await nozle.managePaymentMethod("cust_123", returnUrl, { paymentMethods: ["bank_debit"] });
+
+// What is saved: type (card | upi | bank_debit), status (pending | active | paused | cancelled |
+// rejected | inactive), max_amount_cents and expires_at. No card, UPI or bank details.
+const methods = await nozle.listPaymentMethods("cust_123");
+```
+
+`managePaymentMethod` for a Razorpay customer whose connection has no auto-pay throws `NozleApiError` (422) where `hasCode("auto_pay_not_enabled")` is true; that customer pays each invoice by payment link. Nozle sends `payment_method.created`, `payment_method.updated` and `payment_method.deleted` webhooks with the same payment method object (`PaymentMethodWebhookEvent`). Other error codes: `payment_method_not_enabled`, `customer_details_required`, `amount_exceeds_auto_pay_limit` and `no_payable_invoice`.
 
 See the [Stripe](https://docs.nozle.dev/integrations/stripe) and [Razorpay](https://docs.nozle.dev/integrations/razorpay) integration guides for connection setup, webhooks, and limits.
 

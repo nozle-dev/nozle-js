@@ -1,6 +1,6 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Nozle, WebhookVerificationError, createWebhookHandler } from "../index";
+import { Nozle, WebhookVerificationError, createWebhookHandler, type PaymentMethodWebhookEvent } from "../index";
 
 const body = JSON.stringify({
   webhook_type: "subscription.started",
@@ -51,6 +51,26 @@ describe("webhooks.verify", () => {
       organizationId: "org_1",
       object: { external_id: "sub_1", plan_code: "pro" },
     });
+  });
+
+  it("returns a payment_method.updated event with the neutral payment method fields", async () => {
+    const payload = JSON.stringify({
+      webhook_type: "payment_method.updated",
+      object_type: "payment_method",
+      organization_id: "org_1",
+      payment_method: {
+        nozle_id: "pm_1", is_default: true, type: "bank_debit", status: "active", max_amount_cents: 500000,
+        expires_at: "2036-10-22T00:00:00Z", external_customer_id: "cust_1", payment_provider_code: "rzp",
+        payment_provider_name: "Razorpay", payment_provider_type: "razorpay", provider_method_id: "token_1",
+        created_at: "2026-10-22T00:00:00Z",
+      },
+    });
+    const signature = createHmac("sha256", hmacKey).update(payload).digest("base64");
+    const event = (await nozle().webhooks.verify({ body: payload, headers: headers(signature, "hmac"), hmacKey })) as PaymentMethodWebhookEvent;
+    expect(event.type).toBe("payment_method.updated");
+    expect(event.objectType).toBe("payment_method");
+    expect(event.object.type).toBe("bank_debit");
+    expect(event.object.status).toBe("active");
   });
 
   it("rejects a changed body, a wrong key and a missing key", async () => {

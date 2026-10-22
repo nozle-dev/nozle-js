@@ -14,7 +14,7 @@ export { InvoicesNamespace } from "./invoices";
 export { AlertsNamespace } from "./alerts";
 export type { Alert, AlertTarget, AlertThreshold, AlertType, CreateAlertInput, UpdateAlertInput } from "./alerts";
 export type { Invoice, InvoicePage, ListInvoicesOptions } from "./invoices";
-export type { NozleWebhookEvent, VerifyWebhookInput, WebhookHandlerOptions, WebhookHeaders, WebhookVerificationCode } from "./webhooks";
+export type { NozleWebhookEvent, PaymentMethodWebhookEvent, VerifyWebhookInput, WebhookHandlerOptions, WebhookHeaders, WebhookVerificationCode } from "./webhooks";
 export { wrapOpenAI } from "./wrap-openai";
 export type { WrapOptions } from "./wrap-openai";
 export { wrapAnthropic } from "./wrap-anthropic";
@@ -34,6 +34,10 @@ export type {
   CheckoutResult,
   CheckoutOptions,
   ManagePaymentMethodResult,
+  ManagePaymentMethodOptions,
+  AutoPayMethod,
+  PaymentMethod,
+  PaymentMethodStatus,
   CheckoutStatus,
   SubscriptionCheckoutScope,
   SubscriptionPlan,

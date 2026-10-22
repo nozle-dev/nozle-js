@@ -99,9 +99,11 @@ export interface RazorpayCheckoutResult {
   plan_upgrade_intent_id?: string;
   external_entity_id?: string;
   external_subscription_id?: string;
-  /** Mandate checkout only: the Razorpay customer to pass to the modal with `recurring: "1"`. */
+  /** @deprecated Auto-pay is set up on a hosted page (`savePaymentMethod`); the modal never registers a mandate. */
   customer_id?: string;
+  /** @deprecated See `customer_id`. */
   recurring?: boolean;
+  /** @deprecated See `customer_id`. */
   mandate_max_amount_cents?: number;
 }
 
@@ -121,7 +123,12 @@ export interface ProcessingCheckoutResult {
   plan_upgrade_intent_id?: string;
 }
 
-/** A Razorpay payment link. Redirect the customer to `payment_url`. */
+/**
+ * Redirect the customer to `payment_url`: a Razorpay payment link, or, for a checkout with
+ * `savePaymentMethod`, Nozle's auto-pay setup page (the customer picks UPI, card or bank debit there).
+ * Follow the checkout with `checkoutStatus(checkout_id)` or webhooks: the provider page does not
+ * always send the customer back.
+ */
 export interface HostedCheckoutResult {
   type: "hosted";
   payment_url: string;
@@ -134,17 +141,58 @@ export interface HostedCheckoutResult {
 }
 
 /**
- * Stripe only: redirect the customer to `url`. A Razorpay customer pays each invoice by payment link,
- * so the call throws `NozleApiError` (status 422) where `hasCode("razorpay_pays_by_link")` is true.
+ * Redirect the customer to `url`: the Stripe billing page, or for Razorpay with auto-pay enabled
+ * Nozle's auto-pay setup page. A Razorpay customer without auto-pay pays each invoice by payment
+ * link, so the call throws `NozleApiError` (status 422) where `hasCode("razorpay_pays_by_link")` and
+ * `hasCode("auto_pay_not_enabled")` are true.
  */
 export interface ManagePaymentMethodResult {
   url: string;
   expires_at: string | null;
-  provider: "stripe";
+  provider: "stripe" | "razorpay";
 }
+
+/** Auto-pay methods a customer can be offered. */
+export type AutoPayMethod = "upi" | "card" | "bank_debit";
+
+export interface ManagePaymentMethodOptions {
+  idempotencyKey?: string;
+  /** Auto-pay methods the setup page offers (default: those enabled on the payment connection). */
+  paymentMethods?: AutoPayMethod[];
+}
+
+/**
+ * A saved payment method (an auto-pay mandate for Razorpay). Nozle keeps provider references and
+ * mandate state only, never card, UPI or bank details.
+ */
+export interface PaymentMethod {
+  nozle_id: string;
+  is_default: boolean;
+  /** `card`, `upi` or `bank_debit`; other Stripe method types pass through as Stripe names them. */
+  type: AutoPayMethod | (string & {});
+  status: PaymentMethodStatus;
+  /** Mandate limit per debit, in cents; `null` without a mandate limit. */
+  max_amount_cents: number | null;
+  /** When the mandate expires (ISO 8601); `null` without one. */
+  expires_at: string | null;
+  external_customer_id: string | null;
+  payment_provider_code: string | null;
+  payment_provider_name: string | null;
+  payment_provider_type: string | null;
+  provider_method_id: string;
+  created_at: string;
+}
+
+/** `pending` until the provider confirms the mandate (bank debit can take a few working days). */
+export type PaymentMethodStatus = "pending" | "active" | "paused" | "cancelled" | "rejected" | "inactive";
 
 export interface CheckoutOptions {
   idempotencyKey?: string;
+  /** Also set up auto-pay: later invoices are charged to the saved payment method. */
+  savePaymentMethod?: boolean;
+  /** Auto-pay methods the customer may choose from (default: those enabled on the payment connection). */
+  paymentMethods?: AutoPayMethod[];
+  /** Older name of `savePaymentMethod`. */
   registerMandate?: boolean;
   externalEntityId?: string;
   /** External subscription identifier for a customer plan change. */
